@@ -1,0 +1,25 @@
+[Unit]
+Description=Fashion MNIST Flask Web Service (Gunicorn)
+After=network.target
+
+[Service]
+Type=simple
+User=deploy
+Group=deploy
+WorkingDirectory=/opt/fashion-mnist
+Environment="PATH=/opt/fashion-mnist/venv/bin"
+Environment="HOST=127.0.0.1"
+Environment="PORT=8000"
+ExecStart=/opt/fashion-mnist/venv/bin/gunicorn \
+    --workers 2 \
+    --threads 2 \
+    --timeout 120 \
+    --bind 127.0.0.1:8000 \
+    --access-logfile /var/log/fashion-mnist/access.log \
+    --error-logfile /var/log/fashion-mnist/error.log \
+    app:app
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

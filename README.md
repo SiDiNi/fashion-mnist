@@ -1,191 +1,176 @@
-# Веб-сервис классификации одежды (Fashion-MNIST)
+# Fashion-MNIST Web Service
 
-Учебный проект по машинному обучению: свёрточная нейронная сеть (CNN) классифицирует изображение одежды по 10 категориям, а Flask-сервис предоставляет удобный веб-интерфейс и HTTP API для загрузки изображения и просмотра результата.
+Веб-сервис для классификации изображений одежды (датасет Fashion-MNIST, 10 классов) на базе сверточной нейронной сети (PyTorch) и Flask.
 
-![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square)
-![PyTorch](https://img.shields.io/badge/PyTorch-CNN-EE4C2C?style=flat-square)
-![Flask](https://img.shields.io/badge/Flask-web%20service-000000?style=flat-square)
-![Gunicorn](https://img.shields.io/badge/Gunicorn-WSGI-499848?style=flat-square)
-![Nginx](https://img.shields.io/badge/Nginx-reverse%20proxy-009639?style=flat-square)
+Проект делает полный цикл: загрузка изображения пользователем -> предобработка под формат MNIST -> инференс CNN -> результат в веб-интерфейсе и через API.
 
-## Возможности
+## Что умеет сервис
 
-- загрузка изображения через drag-and-drop, выбор файла или вставку из буфера;
-- приведение картинки к формату Fashion-MNIST: grayscale 28×28, тёмный фон, объект по центру;
-- отображение предсказанного класса, уверенности модели и топ-3 вариантов;
-- показ вероятностей по всем 10 классам;
-- визуализация того, что именно «увидела» модель после предобработки;
-- 10 готовых примеров из тестовой выборки;
-- HTTP API `/api/predict` и проверка состояния `/api/health`.
+- Загрузка изображения (drag-and-drop / выбор файла / вставка из буфера).
+- Предобработка изображения под Fashion-MNIST: grayscale 28x28, инверсия при светлом фоне, центровка объекта.
+- Предсказание класса одежды + уверенность + топ-3 вариантов.
+- Вероятности по всем 10 классам.
+- Показ обработанного изображения (то, что увидела модель).
+- API: `GET /api/health`, `POST /api/predict`.
 
 ## Классы
 
-| № | Класс | № | Класс |
-|---|-------|---|-------|
+| ID | Класс | ID | Класс |
+|---:|---|---:|---|
 | 0 | Футболка / топ | 5 | Сандалии |
 | 1 | Брюки | 6 | Рубашка |
 | 2 | Пуловер | 7 | Кроссовок |
 | 3 | Платье | 8 | Сумка |
 | 4 | Пальто | 9 | Ботинок |
 
+## Стек
+
+- Python 3.11+ (проверено на 3.12)
+- PyTorch, torchvision
+- Flask + Gunicorn
+- Nginx (reverse proxy)
+- Let's Encrypt (Certbot) для SSL
+- HTML/CSS/JS (фронтенд)
+
 ## Структура проекта
 
 ```text
-Fashion_MNIST_Web_Service/
-├── app.py                     # Flask-приложение и API
-├── train.py                   # Обучение и оценка CNN
-├── requirements.txt           # Python-зависимости
-├── run.bat                    # Локальный запуск в Windows
+.
+├── app.py                  # Flask-приложение, роуты / и /api/*
+├── train.py                # Обучение/оценка модели
+├── requirements.txt        # Python-зависимости
 ├── src/
-│   ├── model.py               # Архитектура FashionCNN
-│   ├── preprocessing.py       # Подготовка пользовательских изображений
-│   └── inference.py           # Загрузка весов и предсказание
-├── templates/index.html       # Веб-интерфейс
-├── static/
-│   ├── css/style.css
-│   ├── js/app.js
-│   └── samples/               # Примеры из тестовой выборки
-├── models/
-│   ├── fashion_mnist_cnn.pth  # Обученная модель
+│   ├── model.py            # Архитектура CNN (FashionCNN)
+│   ├── preprocessing.py    # Предобработка пользовательских изображений
+│   └── inference.py        # Загрузка модели и predict()
+├── templates/index.html    # Веб-интерфейс
+├── static/                 # CSS/JS/примеры изображений
+├── models/                 # Готовая модель и метрики
+│   ├── fashion_mnist_cnn.pth
 │   ├── metrics.json
 │   └── classes.json
-├── tests/                     # unittest-тесты
-├── notebooks/                 # Ноутбук с обучением
-├── docs/                      # Графики, матрица ошибок, отчёт
-└── data/                      # Датасет (скачивается автоматически)
+├── tests/                  # unit-тесты
+├── notebooks/              # ноутбук
+├── docs/                   # графики/матрица ошибок
+└── deploy/                 # готовые конфиги для деплоя
+    ├── nginx/fastionlens.vorune.shop.http.conf
+    ├── nginx/fastionlens.vorune.shop.https.conf
+    ├── systemd/fashion-mnist.service
+    └── deploy.sh
 ```
 
-## Локальный запуск (Windows)
+## Модель
 
-Модель уже обучена и лежит в `models/fashion_mnist_cnn.pth`, поэтому для запуска сервиса дообучение не требуется.
+Небольшая CNN:
 
-```powershell
-cd C:\Users\user\Desktop\Fashion_MNIST_Web_Service
+```text
+Input 28x28x1
+-> Conv2D(32, 3x3, ReLU) -> MaxPool(2x2)
+-> Conv2D(64, 3x3, ReLU) -> MaxPool(2x2)
+-> Flatten (3136)
+-> Dense(128, ReLU)
+-> Dense(10, Softmax)
+```
+
+Параметров: **421 642**.
+
+Метрики (из `models/metrics.json`):
+- Test accuracy: **91.39%**
+- Best validation accuracy: **92.03%**
+- Test loss: **0.2352**
+- Эпох: 5
+
+## Локальный запуск (Windows / Linux)
+
+Требуется Python 3.11+.
+
+```bash
+# клонирование
+git clone https://github.com/SiDiNi/fashion-mnist.git
+cd fashion-mnist
+
+# виртуальное окружение
 python -m venv venv
+# Windows PowerShell:
 .\venv\Scripts\Activate.ps1
+# Linux/macOS:
+# source venv/bin/activate
+
+# зависимости
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+pip install -r requirements.txt
+
+# запуск
 python app.py
 ```
 
-Сервис будет доступен по адресу: <http://127.0.0.1:5000>
+Открыть: http://127.0.0.1:5000
 
-Остановка: `Ctrl+C`.
-
-> PyTorch устанавливается как CPU-версия. Для обучения на GPU установите CUDA-сборку PyTorch с официального сайта PyTorch, после чего `train.py` автоматически выберет `cuda`.
+> Важно: установка зависимостей выполняется командой `pip install -r requirements.txt` (флаг `-r` обязателен).
 
 ## Переобучение модели (опционально)
 
-Датасет Fashion-MNIST скачивается автоматически в папку `data/` (около 30 МБ).
-
-```powershell
+```bash
 python train.py
-```
-
-Параметры обучения:
-
-```powershell
+# или с параметрами
 python train.py --epochs 8 --batch-size 64 --lr 0.001 --augment
 ```
 
-После обучения обновляются:
+Датасет Fashion-MNIST скачается автоматически в `data/` (папка в `.gitignore`).
 
-- `models/fashion_mnist_cnn.pth` — веса модели;
-- `models/metrics.json` — accuracy, loss, матрица ошибок, время обучения;
-- `models/classes.json` — названия классов;
-- `docs/training_history.png` — графики accuracy и loss;
-- `docs/confusion_matrix.png` — матрица ошибок;
-- `docs/prediction_examples.png` — примеры предсказаний;
-- `static/samples/*.png` — примеры для веб-интерфейса.
+## Тесты
+
+```bash
+python -m unittest discover -s tests -v
+```
 
 ---
 
-## Полный деплой на сервер (Ubuntu/Debian) с доменом и HTTPS
+## Деплой на сервер (Ubuntu 22.04/24.04) + домен + Let's Encrypt SSL
 
-Ниже — production-развёртывание на VPS с Ubuntu 22.04/24.04: приложение работает под `gunicorn`, наружу отдаётся через `Nginx`, домен привязан по DNS, SSL-сертификат выпускается через Let's Encrypt (`certbot`) и продлевается автоматически.
+Рабочая схема для продакшена: **Gunicorn** (приложение) + **Nginx** (reverse proxy) + **Let's Encrypt/Certbot** (SSL).
 
-### Что понадобится
+Домен проекта: **`fastionlens.vorune.shop`**  
+Готовые конфиги уже лежат в папке [`deploy/`](deploy/).
 
-- VPS/сервер с Ubuntu 22.04 или 24.04 (минимум 1 vCPU, 2 ГБ RAM, 10 ГБ диск).
-- Домен (например, `fashion.example.com`), которым вы управляете.
-- Доступ к серверу по SSH под пользователем с `sudo`.
-- Открытые порты `22` (SSH), `80` (HTTP), `443` (HTTPS).
+### 0. Что должно быть заранее
 
-> В командах ниже замените `fashion.example.com` на ваш домен, а `deploy` — на имя вашего пользователя на сервере (можно использовать и текущего пользователя).
+- VPS с Ubuntu 22.04/24.04 (рекомендуется 2 GB RAM).
+- Домен `fastionlens.vorune.shop` с **A-записью** на публичный IP сервера.
+- Открыты порты: `22`, `80`, `443`.
+- Доступ по SSH.
 
-### 1. Подключение к серверу
+Проверка DNS (должен вернуть IP вашего сервера):
 
 ```bash
-ssh deploy@<IP_СЕРВЕРА>
+ping fastionlens.vorune.shop
 ```
 
-Обновите систему:
+### 1. Подготовка сервера
 
 ```bash
 sudo apt update && sudo apt upgrade -y
-```
+sudo apt install -y python3 python3-venv python3-pip nginx certbot python3-certbot-nginx ufw git
 
-### 2. Настройка DNS (домен)
-
-В панели управления доменом/DNS создайте A-запись:
-
-| Тип | Имя (хост) | Значение | TTL |
-|-----|------------|----------|-----|
-| A | `fashion` (или `@` для корневого домена) | `<IP_ВАШЕГО_СЕРВЕРА>` | 300 |
-
-Проверка (с вашего ПК или с сервера):
-
-```bash
-ping fashion.example.com
-```
-
-Домен должен резолвиться в IP вашего сервера. До выпуска SSL-сертификата DNS уже должен указывать на сервер.
-
-### 3. Установка системных зависимостей
-
-```bash
-sudo apt install -y python3 python3-venv python3-pip git nginx certbot python3-certbot-nginx ufw
-```
-
-### 4. Настройка firewall (UFW)
-
-```bash
 sudo ufw allow OpenSSH
 sudo ufw allow 'Nginx Full'
 sudo ufw --force enable
 sudo ufw status
 ```
 
-Должны быть разрешены `OpenSSH` и `Nginx Full` (порты 80, 443).
+### 2. Размещение проекта на сервере
 
-### 5. Загрузка проекта на сервер
-
-Вариант А — через `git` (если проект в репозитории):
+Важно: проект должен лежать так, чтобы в рабочей директории были `app.py`, `requirements.txt`, `src/`, `models/`.
 
 ```bash
 sudo mkdir -p /opt/fashion-mnist
 sudo chown -R $USER:$USER /opt/fashion-mnist
-git clone <URL_ВАШЕГО_РЕПОЗИТОРИЯ> /opt/fashion-mnist
+git clone https://github.com/SiDiNi/fashion-mnist.git /opt/fashion-mnist
 cd /opt/fashion-mnist
+ls -la
 ```
 
-Вариант Б — копирование архива/папки с локальной машины (PowerShell на вашем ПК):
-
-```powershell
-scp -r C:\Users\user\Desktop\Fashion_MNIST_Web_Service deploy@<IP_СЕРВЕРА>:/opt/fashion-mnist
-```
-
-После копирования на сервере:
-
-```bash
-cd /opt/fashion-mnist
-ls
-# должны быть видны app.py, requirements.txt, src/, models/, templates/, static/ ...
-```
-
-> Если `scp` скопировал вложенную папку `Fashion_MNIST_Web_Service`, перейдите в неё или перенесите содержимое на уровень выше, чтобы `app.py` лежал прямо в `/opt/fashion-mnist`.
-
-### 6. Создание виртуального окружения и установка зависимостей
+### 3. Виртуальное окружение и зависимости
 
 ```bash
 cd /opt/fashion-mnist
@@ -195,421 +180,201 @@ python3 -m venv venv
 ./venv/bin/pip install gunicorn
 ```
 
-Проверка, что приложение стартует:
+Проверка:
 
 ```bash
 cd /opt/fashion-mnist
 ./venv/bin/python -c "from app import app; print('ok')"
 ```
 
-Пробный запуск (временно):
-
-```bash
-./venv/bin/gunicorn --bind 127.0.0.1:8000 --workers 2 --threads 2 --timeout 120 app:app
-```
-
-В другом терминале/сессии:
-
-```bash
-curl -s http://127.0.0.1:8000/api/health
-```
-
-Ожидаемый ответ: `{"model":"fashion_mnist_cnn.pth","model_loaded":false,"ok":true}` (или `model_loaded:true` после первого запроса). Остановите пробный запуск `Ctrl+C`.
-
-### 7. Создание systemd-сервиса (автозапуск)
-
-Создайте unit-файл:
-
-```bash
-sudo nano /etc/systemd/system/fashion-mnist.service
-```
-
-Вставьте содержимое (замените `User`/`Group` на вашего пользователя, если он отличается от `deploy`):
-
-```ini
-[Unit]
-Description=Fashion MNIST Flask Web Service (Gunicorn)
-After=network.target
-
-[Service]
-Type=simple
-User=deploy
-Group=deploy
-WorkingDirectory=/opt/fashion-mnist
-Environment="PATH=/opt/fashion-mnist/venv/bin"
-Environment="HOST=127.0.0.1"
-Environment="PORT=8000"
-ExecStart=/opt/fashion-mnist/venv/bin/gunicorn \
-    --workers 2 \
-    --threads 2 \
-    --timeout 120 \
-    --bind 127.0.0.1:8000 \
-    --access-logfile /var/log/fashion-mnist/access.log \
-    --error-logfile /var/log/fashion-mnist/error.log \
-    app:app
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Создайте каталог для логов и выдайте права:
+### 4. Systemd-сервис (Gunicorn)
 
 ```bash
 sudo mkdir -p /var/log/fashion-mnist
-sudo chown -R deploy:deploy /var/log/fashion-mnist
-```
+sudo chown -R $USER:$USER /var/log/fashion-mnist
 
-Запустите и включите автозапуск:
+sudo cp /opt/fashion-mnist/deploy/systemd/fashion-mnist.service /etc/systemd/system/fashion-mnist.service
+sudo sed -i "s/^User=.*/User=$USER/" /etc/systemd/system/fashion-mnist.service
+sudo sed -i "s/^Group=.*/Group=$USER/" /etc/systemd/system/fashion-mnist.service
 
-```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now fashion-mnist
-sudo systemctl status fashion-mnist
+sudo systemctl status fashion-mnist --no-pager
 ```
 
-Статус должен быть `active (running)`. Проверка локально:
+Проверка локально:
 
 ```bash
 curl -s http://127.0.0.1:8000/api/health
 ```
 
-Полезные команды:
+Ожидаемый ответ: JSON с `"ok": true`.
+
+### 5. Nginx (HTTP, подготовка к выдаче сертификата)
 
 ```bash
-sudo systemctl restart fashion-mnist   # перезапуск
-sudo systemctl stop fashion-mnist      # остановка
-sudo journalctl -u fashion-mnist -f     # логи в реальном времени
-tail -f /var/log/fashion-mnist/error.log
-```
-
-### 8. Настройка Nginx (reverse proxy + домен)
-
-Создайте конфиг сайта:
-
-```bash
-sudo nano /etc/nginx/sites-available/fashion-mnist
-```
-
-Вставьте (замените `fashion.example.com` на ваш домен):
-
-```nginx
-server {
-    listen 80;
-    listen [::]:80;
-    server_name fashion.example.com;
-
-    client_max_body_size 10M;
-
-    access_log /var/log/nginx/fashion-mnist.access.log;
-    error_log  /var/log/nginx/fashion-mnist.error.log;
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 120s;
-        proxy_connect_timeout 120s;
-    }
-}
-```
-
-Активируйте конфиг и проверьте:
-
-```bash
-sudo ln -s /etc/nginx/sites-available/fashion-mnist /etc/nginx/sites-enabled/fashion-mnist
+sudo cp /opt/fashion-mnist/deploy/nginx/fastionlens.vorune.shop.http.conf /etc/nginx/sites-available/fashion-mnist
+sudo ln -sf /etc/nginx/sites-available/fashion-mnist /etc/nginx/sites-enabled/fashion-mnist
+sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-Команда `nginx -t` должна показать `syntax is ok` и `test is successful`.
-
-На этом этапе сайт должен открываться по HTTP: `http://fashion.example.com`.
-
 Проверка:
 
 ```bash
-curl -I http://fashion.example.com
+curl -I http://fastionlens.vorune.shop
 ```
 
-### 9. Получение SSL-сертификата (Let's Encrypt) и включение HTTPS
+### 6. SSL-сертификат Let's Encrypt (HTTPS)
 
-Certbot автоматически получит сертификат и перепишет конфиг Nginx для HTTPS-редиректа.
+Выпускаем сертификат и автоматически включаем HTTPS + редирект HTTP -> HTTPS:
 
 ```bash
-sudo certbot --nginx -d fashion.example.com
+sudo certbot --nginx -d fastionlens.vorune.shop
 ```
 
-Certbot задаст несколько вопросов:
-- укажите e-mail (для уведомлений об истечении сертификата);
+Во время выполнения certbot:
+- укажите email;
 - согласитесь с условиями;
-- выберите редирект HTTP → HTTPS (рекомендуется вариант `2` — Redirect).
+- выберите редирект на HTTPS.
 
 Проверка:
 
 ```bash
 sudo certbot certificates
+curl -I https://fastionlens.vorune.shop
+curl -s https://fastionlens.vorune.shop/api/health
 ```
 
-После этого сайт будет доступен по адресу: **`https://fashion.example.com`**.
-
-Проверка из терминала:
+### 7. Автопродление сертификата
 
 ```bash
-curl -I https://fashion.example.com
-curl -s https://fashion.example.com/api/health
-```
-
-### 10. Автопродление сертификата
-
-Certbot устанавливает systemd-timer/cron для автоматического продления. Проверка:
-
-```bash
-sudo systemctl status certbot.timer
+sudo systemctl status certbot.timer --no-pager
 sudo certbot renew --dry-run
 ```
 
-Команда `--dry-run` должна завершиться успешно. Реальное продление происходит автоматически, когда до истечения сертификата остаётся меньше 30 дней (сертификат Let's Encrypt действует 90 дней).
+Сертификат Let's Encrypt действует 90 дней и продлевается автоматически.
 
-### 11. Проверка после деплоя
+### 8. Итоговая проверка
 
-Чек-лист:
-
-- [ ] `https://fashion.example.com` открывается в браузере.
-- [ ] HTTP `http://fashion.example.com` редиректит на HTTPS.
-- [ ] Загрузка изображения и предсказание работают.
-- [ ] `https://fashion.example.com/api/health` возвращает `{"ok": true, ...}`.
-- [ ] `sudo systemctl status fashion-mnist` — `active (running)`.
-- [ ] `sudo systemctl status nginx` — `active (running)`.
-- [ ] `sudo certbot certificates` показывает валидный сертификат.
-
-Быстрая проверка API с сервера:
-
-```bash
-curl -s https://fashion.example.com/api/health
-```
+- [ ] `https://fastionlens.vorune.shop` открывается.
+- [ ] `http://fastionlens.vorune.shop` редиректит на HTTPS.
+- [ ] Загрузка изображения в UI работает.
+- [ ] `https://fastionlens.vorune.shop/api/health` возвращает `"ok": true`.
+- [ ] `sudo systemctl status fashion-mnist` — active (running).
+- [ ] `sudo systemctl status nginx` — active (running).
 
 ---
 
-## Обновление проекта на сервере
-
-Когда нужно выкатить новую версию:
+## Обновление деплоя
 
 ```bash
 cd /opt/fashion-mnist
-# если используете git:
 git pull
-
-# активируйте venv и обновите зависимости (если менялись)
 ./venv/bin/pip install -r requirements.txt
-
-# перезапуск сервиса
 sudo systemctl restart fashion-mnist
-sudo systemctl status fashion-mnist
+sudo systemctl status fashion-mnist --no-pager
 ```
 
-Если файлы копируются вручную с ПК:
-
-```powershell
-scp -r C:\Users\user\Desktop\Fashion_MNIST_Web_Service\* deploy@<IP_СЕРВЕРА>:/opt/fashion-mnist/
-```
-
-Затем на сервере:
+## Полезные команды
 
 ```bash
+# логи приложения
+sudo journalctl -u fashion-mnist -f
+sudo tail -n 100 /var/log/fashion-mnist/error.log
+
+# логи nginx
+sudo tail -n 100 /var/log/nginx/fashion-mnist.error.log
+
+# перезапуск
 sudo systemctl restart fashion-mnist
+sudo systemctl reload nginx
 ```
 
-> Не перезаписывайте на сервере `venv/` и `data/` без необходимости. Папку `models/` перезаписывайте только если вы действительно обновили веса модели.
+## Troubleshooting (частые ошибки)
 
-## Резервная копия
-
-Минимально достаточно сохранить:
-
-- `models/` (обученная модель и метрики);
-- `app.py`, `src/`, `templates/`, `static/`, `requirements.txt` (код);
-- `/etc/systemd/system/fashion-mnist.service` (конфиг сервиса);
-- `/etc/nginx/sites-available/fashion-mnist` (конфиг Nginx).
-
-Пример бэкапа на сервере:
-
+### `pip install requirements.txt` -> ошибка
+Нужен флаг `-r`:
 ```bash
-mkdir -p ~/backups
-tar -czf ~/backups/fashion-mnist-$(date +%F).tar.gz \
-  -C /opt fashion-mnist \
-  -C / etc/systemd/system/fashion-mnist.service \
-  -C / etc/nginx/sites-available/fashion-mnist
+pip install -r requirements.txt
 ```
 
-## Устранение неполадок
-
-**Сервис не запускается (`systemctl status fashion-mnist` показывает ошибку):**
+### `ERROR: Could not open requirements file ... requirements.txt`
+Вы не в корне проекта. Проверьте:
 ```bash
-sudo journalctl -u fashion-mnist -n 100 --no-pager
-tail -n 100 /var/log/fashion-mnist/error.log
+pwd
+ls -la
 ```
-Частые причины: не установлен `gunicorn` в venv, неверный путь в `WorkingDirectory`, не хватает прав на `/var/log/fashion-mnist`.
+В каталоге должны быть `app.py` и `requirements.txt`. Если проект скопирован во вложенную папку — перейдите в неё или перенесите файлы в `/opt/fashion-mnist`.
 
-**502 Bad Gateway от Nginx:**
-- проверьте, что gunicorn запущен: `sudo systemctl status fashion-mnist`;
-- проверьте, что он слушает нужный порт: `curl -s http://127.0.0.1:8000/api/health`;
-- посмотрите лог Nginx: `sudo tail -n 100 /var/log/nginx/fashion-mnist.error.log`.
+### `ModuleNotFoundError: No module named 'app'`
+Gunicorn запущен не из каталога проекта или проект лежит не там, где указан `WorkingDirectory`.
+```bash
+ls -la /opt/fashion-mnist/app.py
+sudo systemctl cat fashion-mnist
+```
 
-**Сертификат не выпускается (certbot):**
-- домен должен указывать на IP сервера (`ping fashion.example.com`);
-- порт 80 должен быть открыт снаружи (`sudo ufw status`);
-- в `server_name` в Nginx должен быть указан ваш реальный домен;
-- проверьте: `sudo nginx -t` и `sudo systemctl reload nginx`.
+### `Connection in use ... 127.0.0.1:8000` / `Address already in use`
+Порт 8000 уже занят (обычно уже запущен systemd-сервис).
+```bash
+sudo ss -ltnp | grep :8000
+sudo systemctl status fashion-mnist --no-pager
+```
+Не запускайте второй gunicorn вручную, если сервис уже работает через systemd.
 
-**Ошибка "файл слишком большой" при загрузке:**
-- лимит приложения: 10 МБ (`MAX_CONTENT_LENGTH` в `app.py`);
-- лимит Nginx: `client_max_body_size 10M;` в конфиге сайта — значения должны согласовываться.
+### `502 Bad Gateway` (Nginx)
+Приложение не отвечает на `127.0.0.1:8000`:
+```bash
+sudo systemctl status fashion-mnist --no-pager
+curl -s http://127.0.0.1:8000/api/health
+sudo tail -n 100 /var/log/fashion-mnist/error.log
+```
 
-**Модель не найдена / сервис отдаёт 503:**
-- убедитесь, что файл существует: `ls -lh /opt/fashion-mnist/models/fashion_mnist_cnn.pth`;
-- проверьте права: `ls -la /opt/fashion-mnist/models/`.
+### Certbot не может выпустить сертификат
+Проверьте:
+- DNS A-запись домена указывает на IP сервера;
+- порт 80 открыт из интернета;
+- `server_name` в Nginx = `fastionlens.vorune.shop`;
+- `sudo nginx -t` проходит без ошибок.
 
-**Нехватка памяти на маленьком VPS (1 ГБ RAM):**
-- уменьшите число воркеров gunicorn до `1` в unit-файле;
-- добавьте swap:
-  ```bash
-  sudo fallocate -l 2G /swapfile
-  sudo chmod 600 /swapfile
-  sudo mkswap /swapfile
-  sudo swapon /swapfile
-  echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
-  ```
+### 413 / ошибка загрузки большого файла
+Лимит 10 МБ задан и в Flask (`MAX_CONTENT_LENGTH`), и в Nginx (`client_max_body_size 10M`). Увеличивайте оба значения согласованно.
+
+### Мало RAM на сервере
+Если процесс падает по памяти:
+- уменьшите `--workers` до `1` в `deploy/systemd/fashion-mnist.service`;
+- добавьте swap (2 GB).
 
 ---
 
-## Архитектура модели
+## API
 
-Архитектура простой CNN по учебнику по MNIST, адаптированная под задачу:
-
-```text
-Вход: 28 × 28 × 1 (grayscale)
-↓
-Conv2D: 32 фильтра 3 × 3, padding='same', ReLU
-↓
-MaxPooling 2 × 2
-↓
-Conv2D: 64 фильтра 3 × 3, padding='same', ReLU
-↓
-MaxPooling 2 × 2
-↓
-Flatten: 7 × 7 × 64 = 3136
-↓
-Dense: 128 нейронов, ReLU
-↓
-Dense: 10 нейронов, Softmax
-```
-
-Число обучаемых параметров — **421 642**.
-
-## Результаты
-
-Фактические метрики после обучения:
-
-| Метрика | Значение |
-|---|---|
-| Датасет | Fashion-MNIST |
-| Размер обучающей выборки | 50 000 изображений |
-| Валидация | 10 000 изображений |
-| Тест | 10 000 изображений |
-| Эпох | 5 |
-| Best validation accuracy | 92.03% |
-| **Test accuracy** | **91.39%** |
-| Test loss | 0.2352 |
-| Время обучения (CPU) | 223 с |
-| Точность веб-инференса на 2000 изображениях | 91.80% |
-
-Графики и матрица ошибок находятся в папке `docs/`.
-
-## HTTP API
-
-### Проверка состояния
+### Health check
 
 ```http
 GET /api/health
 ```
 
+Ответ:
 ```json
 {"ok": true, "model": "fashion_mnist_cnn.pth", "model_loaded": true}
 ```
 
-### Классификация изображения
+### Предсказание
 
 ```http
 POST /api/predict
 Content-Type: multipart/form-data
+field: image
 ```
 
-Поле формы: `image` — файл PNG/JPG/JPEG/WEBP/BMP до 10 МБ.
-
-Пример ответа:
-
-```json
-{
-  "ok": true,
-  "class_id": 6,
-  "label_ru": "Рубашка",
-  "label_en": "Shirt",
-  "emoji": "👕",
-  "confidence": 0.9612,
-  "top3": [
-    {"class_id": 6, "label_ru": "Рубашка", "probability": 0.9612},
-    {"class_id": 2, "label_ru": "Пуловер", "probability": 0.0201},
-    {"class_id": 4, "label_ru": "Пальто", "probability": 0.0098}
-  ],
-  "processed_image": "data:image/png;base64,...",
-  "preprocessing": {"inverted": false, "cropped": true},
-  "inference_ms": 8.4,
-  "device": "cpu"
-}
+Пример (Linux):
+```bash
+curl -X POST -F "image=@/path/to/photo.jpg" https://fastionlens.vorune.shop/api/predict
 ```
 
-Пример запроса из PowerShell:
-
+Пример (Windows PowerShell):
 ```powershell
-curl.exe -X POST -F "image=@C:\path\to\photo.jpg" https://fashion.example.com/api/predict
+curl.exe -X POST -F "image=@C:\path\to\photo.jpg" https://fastionlens.vorune.shop/api/predict
 ```
-
-Пример запроса из Linux:
-
-```bash
-curl -X POST -F "image=@/path/to/photo.jpg" https://fashion.example.com/api/predict
-```
-
-## Тесты
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-Проверяются архитектура модели, число параметров, предобработка светлых и тёмных изображений, граничные обращения, health-check и реальное предсказание через API.
-
-## Как работает предобработка
-
-1. Из изображения читается EXIF-ориентация, прозрачность накладывается на белый фон.
-2. Изображение переводится в grayscale.
-3. Если фон светлый, цвета инвертируются — как в Fashion-MNIST, где фон тёмный.
-4. Оценивается и удаляется фон, находится ограничивающий прямоугольник объекта.
-5. По маске сохраняется мягкий силуэт объекта и центрируется в квадрате с полями.
-6. Силуэт уменьшается до размера, близкого к 28×28.
-7. Значения переводятся в диапазон `[0, 1]` и подаются в CNN.
-
-## Ограничения
-
-Модель обучена на стандартизированных изображениях 28×28. Она лучше всего работает на предметах одежды с контрастным фоном. Сложные сцены, несколько предметов в кадре, сильные ракурсы и пёстрый фон могут снижать точность. Для промышленного применения нужна более крупная модель и аугментация.
-
-## Используемые технологии
-
-- Python 3.11+
-- PyTorch, torchvision
-- Flask, Gunicorn
-- Nginx, Certbot / Let's Encrypt
-- NumPy, Pillow, Matplotlib
-- HTML, CSS, JavaScript для интерфейса клиента
