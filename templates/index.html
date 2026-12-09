@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080b0f">
+  <meta name="description" content="Веб-сервис классификации одежды на базе сверточной нейронной сети Fashion-MNIST.">
+  <title>FashionLens — классификация одежды на CNN</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <div class="ambient" aria-hidden="true">
+    <span class="ambient__orb ambient__orb--one"></span>
+    <span class="ambient__orb ambient__orb--two"></span>
+    <span class="ambient__grid"></span>
+  </div>
+
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="FashionLens — на главную">
+      <span class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none">
+          <path d="M12 3.2a2.2 2.2 0 0 1 2.2 2.2c0 .8-.4 1.5-1.1 1.9l6.2 4.1a2 2 0 0 1 .9 1.7v4.4a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2v-4.4a2 2 0 0 1 .9-1.7l6.2-4.1A2.2 2.2 0 0 1 12 3.2Z" stroke="currentColor" stroke-width="1.6"/>
+        </svg>
+      </span>
+      <span class="brand__text"><strong>FashionLens</strong><small>CNN · Fashion-MNIST</small></span>
+    </a>
+    <div class="header-badge">
+      <span class="pulse"></span>
+      модель готова к работе
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero__copy">
+        <div class="eyebrow"><span>Самостоятельное задание</span> компьютерное зрение</div>
+        <h1>Классификация одежды <em>за секунду</em></h1>
+        <p class="hero__lead">
+          Загрузите фотографию вещи — свёрточная сеть определит, что на ней изображено:
+          от футболки и платья до кроссовок и сумки.
+        </p>
+        <div class="hero__stats" aria-label="Характеристики модели">
+          <div class="stat">
+            <strong>{{ '%.2f'|format(metrics.test_accuracy * 100) }}%</strong>
+            <span>accuracy на тесте</span>
+          </div>
+          <div class="stat">
+            <strong>10</strong>
+            <span>классов одежды</span>
+          </div>
+          <div class="stat">
+            <strong>{{ '{:,}'.format(metrics.parameters).replace(',', ' ') }}</strong>
+            <span>параметров CNN</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero__visual" aria-hidden="true">
+        <div class="scan-card">
+          <div class="scan-card__top">
+            <span>fashion_mnist_cnn</span>
+            <span class="scan-card__live"><i></i> online</span>
+          </div>
+          <div class="scan-card__stage">
+            <span class="scan-line"></span>
+            <img src="{{ url_for('static', filename='samples/06_shirt.png') }}" alt="">
+            <span class="tag tag--one">рубашка · 96%</span>
+            <span class="tag tag--two">28 × 28 px</span>
+          </div>
+          <div class="scan-card__bars">
+            <span style="--w: 96%"></span>
+            <span style="--w: 63%"></span>
+            <span style="--w: 38%"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="workspace" id="classifier">
+      <div class="panel upload-panel">
+        <div class="panel__head">
+          <span class="step">01</span>
+          <div>
+            <h2>Изображение</h2>
+            <p>Фото вещи целиком или предметная фотография на однотонном фоне</p>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Выбрать изображение одежды">
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+          <div class="dropzone__empty" id="dropzoneEmpty">
+            <span class="upload-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <strong>Перетащите фото сюда</strong>
+            <span>или нажмите, чтобы выбрать файл</span>
+            <small>PNG, JPG, JPEG, WEBP, BMP · до {{ max_upload_mb }} МБ</small>
+          </div>
+          <div class="dropzone__preview" id="dropzonePreview" hidden>
+            <img id="previewImage" alt="Предпросмотр загруженного изображения">
+            <div class="preview-overlay">
+              <span id="fileName">image.jpg</span>
+              <button type="button" class="remove-button" id="removeButton" aria-label="Удалить изображение">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button class="primary-button" id="predictButton" type="button" disabled>
+            <span>Распознать одежду</span>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="ghost-button" id="resetButton" type="button">Сбросить</button>
+        </div>
+
+        <div class="samples">
+          <div class="samples__head">
+            <span>Или выберите пример из тестовой выборки</span>
+            <span>10 классов</span>
+          </div>
+          <div class="samples__grid">
+            {% for sample in samples %}
+            <button class="sample" type="button"
+                    data-src="{{ url_for('static', filename='samples/' ~ sample.filename) }}"
+                    data-name="{{ sample.filename }}"
+                    title="{{ sample.label }}">
+              <img src="{{ url_for('static', filename='samples/' ~ sample.filename) }}" alt="{{ sample.label }}" loading="lazy">
+              <span>{{ sample.emoji }}</span>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+
+      <div class="panel result-panel" aria-live="polite">
+        <div class="panel__head">
+          <span class="step">02</span>
+          <div>
+            <h2>Результат</h2>
+            <p>Вероятности классов и то, что видит нейросеть</p>
+          </div>
+          <span class="result-status" id="resultStatus">ожидание</span>
+        </div>
+
+        <div class="result-empty" id="resultEmpty">
+          <div class="result-empty__visual" aria-hidden="true">
+            <span class="radar radar--one"></span>
+            <span class="radar radar--two"></span>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 3.2a2.2 2.2 0 0 1 2.2 2.2c0 .8-.4 1.5-1.1 1.9l6.2 4.1a2 2 0 0 1 .9 1.7v4.4a2 2 0 0 1-2 2H5.8a2 2 0 0 1-2-2v-4.4a2 2 0 0 1 .9-1.7l6.2-4.1A2.2 2.2 0 0 1 12 3.2Z" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+          </div>
+          <h3>Здесь появится результат</h3>
+          <p>Выберите изображение и нажмите «Распознать одежду». Модель покажет класс, уверенность и топ-3 варианта.</p>
+        </div>
+
+        <div class="result-loading" id="resultLoading" hidden>
+          <div class="spinner" aria-hidden="true"><span></span><span></span><span></span></div>
+          <strong>Модель анализирует изображение</strong>
+          <span>нормализация · свёртки · softmax</span>
+        </div>
+
+        <div class="result-content" id="resultContent" hidden>
+          <div class="verdict">
+            <div class="verdict__emoji" id="predictionEmoji">👕</div>
+            <div class="verdict__copy">
+              <span>Наиболее вероятный класс</span>
+              <h3 id="predictionLabel">Футболка / топ</h3>
+              <p><span id="predictionEn">T-shirt/top</span> · уверенность <strong id="predictionConfidence">0%</strong></p>
+            </div>
+          </div>
+          <div class="confidence-track" aria-hidden="true"><span id="confidenceBar"></span></div>
+
+          <div class="result-details">
+            <div class="processed-card">
+              <span class="mini-label">Что видит модель</span>
+              <img id="processedImage" alt="Изображение после предобработки" width="168" height="168">
+              <small id="processedInfo">28 × 28 · grayscale</small>
+            </div>
+            <div class="top-list">
+              <span class="mini-label">Топ-3 класса</span>
+              <div id="top3List"></div>
+            </div>
+          </div>
+
+          <details class="probabilities">
+            <summary>Все 10 вероятностей <svg viewBox="0 0 24 24" fill="none"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
+            <div class="probabilities__list" id="probabilityList"></div>
+          </details>
+
+          <div class="meta-row" id="metaRow"></div>
+        </div>
+
+        <div class="error-box" id="errorBox" hidden>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 8v5m0 3.5v.1M10.3 4.3 3.2 17a2 2 0 0 0 1.7 3h14.2a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+          <div><strong>Не удалось распознать</strong><span id="errorText">Попробуйте другое изображение.</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="classes-section">
+      <div class="section-title">
+        <div>
+          <span class="eyebrow eyebrow--plain">Датасет Fashion-MNIST</span>
+          <h2>Что умеет распознавать модель</h2>
+        </div>
+        <p>10 сбалансированных классов: 60 000 изображений для обучения и 10 000 для проверки.</p>
+      </div>
+      <div class="class-chips">
+        {% for item in classes %}
+        <div class="class-chip"><span>{{ item.emoji }}</span>{{ item.ru }}</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="info-grid">
+      <article class="info-card">
+        <span class="info-card__index">01</span>
+        <div class="info-card__icon">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </div>
+        <h3>Как это работает</h3>
+        <p>Изображение приводится к 28 × 28, фон становится тёмным, предмет центрируется. Затем CNN выделяет признаки и выдаёт вероятности десяти классов.</p>
+      </article>
+      <article class="info-card">
+        <span class="info-card__index">02</span>
+        <div class="info-card__icon">
+          <svg viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="3" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="3" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/><rect x="14" y="14" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.7"/></svg>
+        </div>
+        <h3>Архитектура</h3>
+        <p>Две свёртки 3 × 3 (32 и 64 фильтра), MaxPooling, Flatten, полносвязный слой на 128 нейронов и softmax на 10 классов. Всего {{ '{:,}'.format(metrics.parameters).replace(',', ' ') }} параметров.</p>
+      </article>
+      <article class="info-card">
+        <span class="info-card__index">03</span>
+        <div class="info-card__icon">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M5 19V9m7 10V5m7 14v-7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".5"/></svg>
+        </div>
+        <h3>Качество модели</h3>
+        <p>Точность на отложенной тестовой выборке — {{ '%.2f'|format(metrics.test_accuracy * 100) }}%. Модель обучена {{ metrics.epochs }} эпох на CPU; графики и матрица ошибок лежат в папке docs.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>FashionLens · учебный проект по компьютерному зрению</span>
+    <span>PyTorch · Flask · Fashion-MNIST</span>
+  </footer>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</body>
+</html>
